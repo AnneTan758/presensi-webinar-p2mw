@@ -1,0 +1,225 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { User, Mail, School, Award, Download, CheckCircle, Rocket, Calendar, MapPin, Phone, Loader2 } from 'lucide-react';
+
+// Konfigurasi Firebase (Disediakan oleh environment)
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'p2mw-presensi-default';
+
+const App = () => {
+  const [step, setStep] = useState('form');
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    fullName: '',
+    email: '',
+    institution: ''
+  });
+
+  // Data Webinar sesuai Poster
+  const webinarDetails = {
+    title: "Dari Tugas Kuliah, Menjadi Cuan: Kenalan dengan P2MW",
+    theme: "Webinar Mahasiswa Wirausaha",
+    date: "27 Februari 2026",
+    time: "16.00 - 17.30 WIB",
+    location: "Zoom Meeting",
+    speakers: "Widya Sartika, S.Kom., M.Kom & Yury Kasih Amalia",
+    organizer: "Komunitas Wirausaha Mahasiswa Poltesa",
+    id: "P2MW-POLTESA-2026-REF"
+  };
+
+  // Rule 3: Auth Before Queries
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Auth error:", err);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!user) return;
+    
+    setLoading(true);
+    try {
+      // Rule 1: Gunakan path yang ketat untuk menyimpan data publik/admin
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'presensi'), {
+        ...formData,
+        userId: user.uid,
+        submittedAt: serverTimestamp(),
+        webinarId: webinarDetails.id
+      });
+      setStep('success');
+    } catch (error) {
+      console.error("Error saving data:", error);
+      alert("Gagal menyimpan data. Silakan coba lagi.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f0f9f9] text-slate-800 font-sans p-4 md:p-8">
+      {/* Header - Hidden on Print */}
+      <div className="max-w-4xl mx-auto mb-8 text-center print:hidden">
+        <div className="flex justify-center mb-4">
+          <div className="bg-[#fb923c] p-3 rounded-xl rotate-3 shadow-lg">
+            <Rocket className="w-8 h-8 text-white" />
+          </div>
+        </div>
+        <h2 className="text-[#0d9488] font-black uppercase tracking-widest text-sm mb-2">{webinarDetails.theme}</h2>
+        <h1 className="text-3xl md:text-4xl font-black text-slate-900 mb-4 leading-tight">
+          “{webinarDetails.title}”
+        </h1>
+        <div className="flex flex-wrap justify-center gap-4 text-sm font-medium text-slate-600">
+          <span className="flex items-center gap-1"><Calendar className="w-4 h-4" /> {webinarDetails.date}</span>
+          <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {webinarDetails.location}</span>
+        </div>
+      </div>
+
+      <div className="max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden border-t-8 border-[#fb923c] print:border-0 print:shadow-none print:m-0">
+        {step === 'form' ? (
+          <div className="p-8 md:p-12">
+            <div className="mb-8 border-l-4 border-[#0d9488] pl-4">
+              <h2 className="text-2xl font-bold text-slate-800">Presensi Kehadiran</h2>
+              <p className="text-slate-500">Isi data di bawah ini untuk klaim e-sertifikat Anda secara otomatis.</p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wide">Nama Lengkap & Gelar</label>
+                <div className="relative">
+                  <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                  <input
+                    type="text"
+                    name="fullName"
+                    required
+                    placeholder="Masukkan nama lengkap Anda..."
+                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#0d94881a] focus:border-[#0d9488] outline-none transition-all font-medium"
+                    onChange={handleInputChange}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wide">Email Aktif</label>
+                <div className="relative">
+                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    placeholder="Alamat email Anda..."
+                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#0d94881a] focus:border-[#0d9488] outline-none transition-all font-medium"
+                    onChange={handleInputChange}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-2 uppercase tracking-wide">Asal Kampus / Instansi</label>
+                <div className="relative">
+                  <School className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                  <input
+                    type="text"
+                    name="institution"
+                    required
+                    placeholder="Contoh: Politeknik Negeri Sambas"
+                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#0d94881a] focus:border-[#0d9488] outline-none transition-all font-medium"
+                    onChange={handleInputChange}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || !user}
+                className="w-full bg-[#0d9488] hover:bg-[#0a7a70] disabled:bg-slate-300 text-white font-black py-5 rounded-2xl shadow-xl transition-all flex items-center justify-center gap-3 text-lg"
+              >
+                {loading ? <Loader2 className="animate-spin" /> : "KONFIRMASI KEHADIRAN"}
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="p-0 animate-in slide-in-from-bottom-4 duration-500">
+            {/* Header Sukses */}
+            <div className="p-8 text-center bg-[#0d94880a] border-b border-dashed border-slate-200 print:hidden">
+              <CheckCircle className="w-12 h-12 text-[#0d9488] mx-auto mb-4" />
+              <h2 className="text-2xl font-black text-slate-900">Halo, {formData.fullName.split(' ')[0]}!</h2>
+              <p className="text-slate-600 mb-6">Data presensi Anda sudah tersimpan di database kami.</p>
+              
+              <button
+                onClick={handlePrint}
+                className="inline-flex items-center justify-center gap-2 bg-[#fb923c] text-white px-8 py-4 rounded-2xl font-bold hover:bg-[#ea580c] transition-all shadow-lg"
+              >
+                <Download className="w-5 h-5" /> UNDUH SERTIFIKAT (PDF)
+              </button>
+            </div>
+
+            {/* Area Sertifikat */}
+            <div className="bg-white p-2 print:p-0">
+               <div id="certificate-content" className="relative border-[20px] border-[#0d9488] p-12 text-center aspect-[1.414/1] flex flex-col justify-between items-center bg-white overflow-hidden" style={{ minHeight: '520px' }}>
+                 <div className="absolute top-0 right-0 w-64 h-64 bg-[#fb923c] opacity-10 rounded-full translate-x-32 -translate-y-32"></div>
+                 <div className="w-full z-10">
+                    <h1 className="text-4xl font-serif font-black text-slate-900 mb-2 uppercase">Sertifikat</h1>
+                    <p className="text-sm font-bold text-[#0d9488] tracking-[0.3em] uppercase mb-8">PENGHARGAAN & PARTISIPASI</p>
+                    <p className="text-slate-500 italic text-sm mb-2">Diberikan kepada:</p>
+                    <h3 className="text-4xl font-bold text-slate-800 mb-6">{formData.fullName}</h3>
+                    <p className="text-slate-600 text-sm mb-4">Atas partisipasi aktifnya sebagai Peserta dalam Webinar:</p>
+                    <h4 className="text-xl font-black text-[#0d9488] mb-4">"{webinarDetails.title}"</h4>
+                    <p className="text-[10px] text-slate-400 uppercase font-bold">{webinarDetails.date} | {webinarDetails.location}</p>
+                 </div>
+                 <div className="w-full flex justify-between items-end mt-12 z-10">
+                    <div className="text-left"><p className="text-[8px] text-slate-400 font-mono">ID: {user?.uid.substring(0,8)}-{webinarDetails.id}</p></div>
+                    <div className="text-center">
+                      <div className="w-40 h-px bg-slate-200 mx-auto mb-2"></div>
+                      <p className="font-black text-slate-800 text-xs uppercase">{webinarDetails.organizer}</p>
+                    </div>
+                 </div>
+               </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <footer className="max-w-4xl mx-auto mt-12 text-center text-slate-400 text-sm print:hidden">
+        <p>Info: Nella (081251559220)</p>
+      </footer>
+
+      <style>{`
+        @media print {
+          body { background: white !important; margin: 0 !important; }
+          @page { size: landscape; margin: 0; }
+          .print\\:hidden { display: none !important; }
+          #certificate-content { width: 100vw !important; height: 100vh !important; -webkit-print-color-adjust: exact; }
+        }
+      `}</style>
+    </div>
+  );
+};
+
+export default App;
